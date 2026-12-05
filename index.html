@@ -4,146 +4,98 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Desk Extension</title>
-<style>
-  :root { --ink:#1d1d1f; --muted:#6e6e73; --line:#e5e5ea; --wood:#d9b885; --accent:#1d1d1f; }
-  * { box-sizing:border-box; }
-  body { margin:0; font:17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:#fbfbfd; }
-  main { max-width:720px; margin:0 auto; padding:64px 24px 48px; }
-  h1 { font-size:44px; letter-spacing:-0.02em; margin:0 0 8px; }
-  .lede { color:var(--muted); font-size:20px; margin:0 0 40px; }
-  svg { width:100%; height:auto; display:block; margin:0 0 40px; }
-  .viewer { position:relative; border:1px solid var(--line); border-radius:18px; background:linear-gradient(#ffffff,#eef0f3); overflow:hidden; margin:0 0 40px; }
-  #c { display:block; width:100%; height:420px; cursor:grab; touch-action:none; }
-  #c:active { cursor:grabbing; }
-  .hint { position:absolute; top:12px; left:16px; color:var(--muted); font-size:13px; pointer-events:none; }
-  .controls { display:flex; flex-wrap:wrap; align-items:center; gap:16px; padding:14px 16px; border-top:1px solid var(--line); background:#fff; }
-  .controls .btn { padding:9px 18px; cursor:pointer; font:inherit; font-weight:600; font-size:14px; }
-  .slide { display:flex; align-items:center; gap:8px; font-size:14px; color:var(--muted); flex:1; min-width:220px; }
-  .slide input { flex:1; accent-color:#1d1d1f; }
-  .slide output { min-width:60px; color:var(--ink); font-variant-numeric:tabular-nums; }
-  .chk { font-size:14px; color:var(--muted); display:flex; gap:6px; align-items:center; }
-  .stats { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin:0 0 40px; }
-  .stat { border:1px solid var(--line); border-radius:14px; padding:16px; background:#fff; }
-  .stat b { display:block; font-size:26px; }
-  .stat span { color:var(--muted); font-size:14px; }
-  .buttons { display:flex; flex-wrap:wrap; gap:10px; margin:0 0 48px; }
-  .btn { display:inline-block; padding:12px 20px; border-radius:999px; text-decoration:none; font-weight:600; font-size:15px; border:1px solid var(--line); color:var(--ink); background:#fff; }
-  .btn.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
-  .btn:hover { opacity:.85; }
-  h2 { font-size:20px; margin:0 0 12px; }
-  ul.files { list-style:none; padding:0; margin:0 0 48px; border-top:1px solid var(--line); }
-  ul.files li { display:flex; justify-content:space-between; gap:16px; padding:12px 0; border-bottom:1px solid var(--line); }
-  ul.files a { color:var(--ink); font-weight:600; text-decoration:none; }
-  ul.files a:hover { text-decoration:underline; }
-  ul.files span { color:var(--muted); font-size:15px; text-align:right; }
-  footer { color:var(--muted); font-size:14px; }
-  footer a { color:var(--muted); }
-  @media (max-width:560px){ h1{font-size:34px} .stats{grid-template-columns:1fr} ul.files li{flex-direction:column; gap:2px} ul.files span{text-align:left} }
-</style>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+} }
+</script>
 </head>
 <body>
 <main>
   <h1>Desk Extension</h1>
-  <p class="lede">A slim paper tray that hides under your desk and rolls out when you need it.</p>
+  <p class="lede">A slim paper tray that hides under your desk and rolls out when you need it. Make it your size below.</p>
 
   <div class="viewer">
     <canvas id="c" aria-label="3D model of the desk extension. Drag to rotate, scroll to zoom."></canvas>
     <div class="hint" id="hint">Loading 3D model…</div>
+    <div class="warn" id="warn" hidden></div>
     <div class="controls">
       <button id="toggle" class="btn primary" type="button">Pull out</button>
       <label class="slide">Pull-out <input id="s" type="range" min="0" max="9.25" step="0.05" value="0"> <output id="sv">0.00 in</output></label>
-      <label class="chk"><input id="desk" type="checkbox" checked> Show desk</label>
+      <label class="chk"><input id="showDesk" type="checkbox" checked> Show desk</label>
     </div>
   </div>
 
-  <div class="stats">
-    <div class="stat"><b>2 in</b><span>tall</span></div>
-    <div class="stat"><b>15 in</b><span>wide</span></div>
-    <div class="stat"><b>9.25 in</b><span>pull-out</span></div>
-  </div>
+  <section class="panel">
+    <div class="group">
+      <h2>Tray</h2>
+      <label><span class="t">Width<span class="unit">side to side</span></span><input type="number" id="W" value="15" min="8" max="30" step="0.25"><em>in</em></label>
+      <label><span class="t">Depth<span class="unit">front to back</span></span><input type="number" id="D" value="13" min="6" max="24" step="0.25"><em>in</em></label>
+      <label><span class="t">Height<span class="unit">overall</span></span><input type="number" id="H" value="2" min="1.25" max="4" step="0.25"><em>in</em></label>
+      <label><span class="t">Pull-out<span class="unit">how far it opens</span></span><input type="number" id="T" value="9.25" min="2" max="9.25" step="0.25"><em>in</em></label>
+      <label><span class="t">Handle width<span class="unit">0 = no handle</span></span><input type="number" id="HW" value="7" min="0" max="14" step="0.25"><em>in</em></label>
+      <label><span class="t">Set back<span class="unit">behind desk edge</span></span><input type="number" id="B" value="0.25" min="0" max="6" step="0.25"><em>in</em></label>
+      <label><span class="t">Shift<span class="unit">+ right / − left</span></span><input type="number" id="Y" value="0" min="-20" max="20" step="0.25"><em>in</em></label>
+    </div>
+
+    <div class="group">
+      <h2>Desk</h2>
+      <div id="deskBoxInputs">
+        <label><span class="t">Width<span class="unit">side to side</span></span><input type="number" id="DW" value="28.75" min="10" max="96" step="0.25"><em>in</em></label>
+        <label><span class="t">Depth<span class="unit">front to back</span></span><input type="number" id="DD" value="17.5" min="8" max="48" step="0.25"><em>in</em></label>
+      </div>
+      <label><span class="t">Top thickness<span class="unit">the tray hangs below it</span></span><input type="number" id="DT" value="0.25" min="0.1" max="4" step="0.05"><em>in</em></label>
+
+      <div class="upload">
+        <label class="file">Upload your desk <span class="unit">STL, OBJ, GLB or GLTF</span>
+          <input type="file" id="deskFile" accept=".stl,.obj,.glb,.gltf">
+        </label>
+        <div id="deskFileOpts" hidden>
+          <p class="note" id="deskName"></p>
+          <label>File units
+            <select id="DU"><option value="1">inches</option><option value="0.0393700787" selected>millimetres</option><option value="0.393700787">centimetres</option><option value="39.3700787">metres</option></select>
+          </label>
+          <label>Which way is up
+            <select id="UP"><option value="z">Z up (most CAD, STL)</option><option value="y">Y up (most GLB, OBJ)</option></select>
+          </label>
+          <label><span class="t">Raise / lower<span class="unit">fine-tune height</span></span><input type="number" id="DZ" value="0" min="-60" max="60" step="0.25"><em>in</em></label>
+          <div class="row">
+            <button type="button" class="btn" id="turn">Turn desk 90°</button>
+            <button type="button" class="btn" id="clearDesk">Use simple desk</button>
+          </div>
+          <p class="note">Turn the desk until the side you sit at faces the handle. The tray hangs under the top of your model.</p>
+        </div>
+      </div>
+    </div>
+  </section>
 
   <div class="buttons">
-    <a class="btn primary" href="https://github.com/luxry-xy/Desk-extension/archive/refs/heads/main.zip">Download everything</a>
+    <button type="button" class="btn primary" id="dl">Download my design (.zip)</button>
+    <button type="button" class="btn" id="share">Copy link to this size</button>
+    <button type="button" class="btn" id="reset">Reset to original</button>
+  </div>
+  <p class="note small">The zip holds 3D-print STL files (mm) for the tray, both rails and the stop block, plus an Onshape script with your sizes for a precise CAD model.</p>
+
+  <div class="buttons">
     <a class="btn" href="https://github.com/luxry-xy/Desk-extension">View on GitHub</a>
     <a class="btn" href="https://github.com/luxry-xy/Desk-extension/blob/main/docs/design-log.md">Problems &amp; solutions</a>
+    <a class="btn" href="https://github.com/luxry-xy/Desk-extension/archive/refs/heads/main.zip">Download the whole project</a>
   </div>
 
-  <h2>Files</h2>
+  <h2>Original design files</h2>
   <ul class="files">
     <li><a href="cad/paper-tray.stl" download>Paper tray</a><span>3D print · 1.9 MB</span></li>
     <li><a href="cad/left-rail.stl" download>Left rail</a><span>3D print · 1.3 MB</span></li>
     <li><a href="cad/right-rail.stl" download>Right rail</a><span>3D print · 1.3 MB</span></li>
     <li><a href="cad/stop-block.stl" download>Stop block</a><span>3D print · 0.8 MB</span></li>
     <li><a href="cad/paper_tray.fs" download>Onshape FeatureScript</a><span>editable model</span></li>
-    <li><a href="https://github.com/luxry-xy/Desk-extension/blob/main/docs/design-log.md">Design log</a><span>problems & solutions</span></li>
+    <li><a href="https://github.com/luxry-xy/Desk-extension/blob/main/docs/design-log.md">Design log</a><span>problems &amp; solutions</span></li>
   </ul>
 
   <footer>Designed in Onshape. Source on <a href="https://github.com/luxry-xy/Desk-extension">GitHub</a>.</footer>
 </main>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
-<script type="module">
-import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { STLLoader } from 'three/addons/loaders/STLLoader.js';
-
-const IN = 25.4, MAX = 9.25;
-const canvas = document.getElementById('c'), hint = document.getElementById('hint');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(35, 1, 5, 20000);
-camera.up.set(0, 0, 1);
-const controls = new OrbitControls(camera, canvas);
-controls.enableDamping = true;
-scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f99, 1.6));
-const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(800, -400, -600); scene.add(sun);
-const fill = new THREE.DirectionalLight(0xffffff, 0.8); fill.position.set(-600, 500, 900); scene.add(fill);
-
-const mats = {
-  'paper-tray': new THREE.MeshStandardMaterial({ color:0xd9b885, roughness:0.55 }),
-  'left-rail':  new THREE.MeshStandardMaterial({ color:0x3f3f46, roughness:0.5, metalness:0.1 }),
-  'right-rail': new THREE.MeshStandardMaterial({ color:0x3f3f46, roughness:0.5, metalness:0.1 }),
-  'stop-block': new THREE.MeshStandardMaterial({ color:0xcc3333, roughness:0.5 }),
-  'desk-board': new THREE.MeshStandardMaterial({ color:0xc9cdd3, roughness:0.8, transparent:true, opacity:0.35, side:THREE.DoubleSide, depthWrite:false }),
-};
-const loader = new STLLoader(), meshes = {};
-await Promise.all(Object.keys(mats).map(n => new Promise((ok, bad) => loader.load('cad/' + n + '.stl', g => {
-  g.computeVertexNormals();
-  const m = new THREE.Mesh(g, mats[n]); scene.add(m); meshes[n] = m; ok();
-}, undefined, bad)))).catch(() => { hint.textContent = 'Could not load the 3D model.'; });
-
-const box = new THREE.Box3();
-['paper-tray','left-rail','right-rail','stop-block'].forEach(n => meshes[n] && box.expandByObject(meshes[n]));
-const center = box.getCenter(new THREE.Vector3());
-center.x += MAX * IN / 2;
-controls.target.copy(center);
-camera.position.set(center.x + 820, center.y - 760, center.z - 520);
-hint.textContent = 'Drag to rotate · scroll to zoom · right-drag to pan';
-
-function resize() {
-  const w = canvas.clientWidth, h = canvas.clientHeight;
-  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
-}
-new ResizeObserver(resize).observe(canvas); resize();
-
-const slider = document.getElementById('s'), out = document.getElementById('sv'), btn = document.getElementById('toggle');
-let pos = 0, goal = null;
-function setPos(v) {
-  pos = v; if (meshes['paper-tray']) meshes['paper-tray'].position.x = v * IN;
-  slider.value = v; out.textContent = v.toFixed(2) + ' in';
-  btn.textContent = v > MAX / 2 ? 'Push in' : 'Pull out';
-}
-slider.addEventListener('input', () => { goal = null; setPos(+slider.value); });
-btn.addEventListener('click', () => { goal = pos > MAX / 2 ? 0 : MAX; });
-document.getElementById('desk').addEventListener('change', e => { if (meshes['desk-board']) meshes['desk-board'].visible = e.target.checked; });
-
-renderer.setAnimationLoop(() => {
-  if (goal !== null) {
-    const d = goal - pos;
-    if (Math.abs(d) < 0.01) { setPos(goal); goal = null; } else setPos(pos + d * 0.12);
-  }
-  controls.update(); renderer.render(scene, camera);
-});
-</script>
+<script type="module" src="app.js"></script>
 </body>
 </html>

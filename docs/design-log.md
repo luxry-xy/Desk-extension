@@ -69,6 +69,21 @@ There are no moving parts besides the tray itself.
 
 The rails and stop block stay as separate parts on purpose. The tray has to slide in the rails, and the stop block goes on after the tray is installed.
 
+## 9. Every desk is different
+
+**Problem:** The tray was sized for one desk. Other people have different desks and want a different size of tray.
+
+**Solution:** The website now has a customizer:
+
+- **Tray sizes:** width, depth, height, pull-out distance, handle width, how far it sits back from the edge, and a left/right shift. The 3D model rebuilds as you type.
+- **Your desk:** type in its width, depth and top thickness, or **upload a 3D model of your desk** (STL, OBJ, GLB or GLTF). The desk is drawn see-through so you can see the tray underneath. Buttons let you fix the units, which way is up, and which side is the front.
+- **Fit check:** a warning shows if the rails run off the back of the desk or the tray is wider than the desk.
+- **Download:** a zip with watertight STL files for your exact size, an Onshape script with your numbers, and install measurements.
+
+The pull-out distance is capped at the tray depth minus 3.75 in, so the stop block always catches the tray before it comes out of the rails.
+
+The website builds the parts with [Manifold](https://github.com/elalish/manifold), a geometry library that always produces watertight meshes, so the STL files print without repair.
+
 ---
 
 ## Problems inside Onshape

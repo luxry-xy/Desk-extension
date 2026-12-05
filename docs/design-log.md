@@ -84,6 +84,24 @@ The pull-out distance is capped at the tray depth minus 3.75 in, so the stop blo
 
 The website builds the parts with [Manifold](https://github.com/elalish/manifold), a geometry library that always produces watertight meshes, so the STL files print without repair.
 
+## 10. Organizing what's in the tray
+
+**Problem:** A plain tray turns into a pile. People who use [Gridfinity](https://gridfinity.xyz/) storage bins wanted the tray to hold them neatly.
+
+**Solution:** A **Gridfinity** switch on the website:
+
+- You pick the grid, for example 8 columns × 7 rows. The tray's width and depth are then worked out for you: whole 42 mm squares plus 0.5 mm of play, inside 0.25 in walls.
+- A standard Gridfinity baseplate is built into the tray floor. Each pocket has the usual 0.7 / 1.8 / 2.15 mm profile, so any standard bin clicks in.
+- The site tells you the tallest bin that fits (in 7 mm units). That height leaves clearance under the stop block when the tray slides in.
+- Sample bins show in the 3D view, and the view swings above the tray so you can see them.
+- The download also includes a separate baseplate STL, for anyone building the tray a different way, such as from wood.
+
+## 11. Buttons that feel like buttons
+
+**Problem:** The buttons on the site didn't respond when you pointed at or clicked them.
+
+**Solution:** They now lift up and grow slightly when the pointer is over them, and press down when clicked. This also works with the "Reduce motion" setting on: the change is instant, without the animation.
+
 ---
 
 ## Problems inside Onshape

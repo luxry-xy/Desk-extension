@@ -3,7 +3,7 @@
 A slim pull-out paper tray that hides under a desk and rolls out when you need it.
 
 **Website — make it your size:** https://luxry-xy.github.io/Desk-extension/
-Type in your tray and desk sizes (or upload a 3D model of your desk), watch the 3D model update, and download print-ready files for your exact size.
+Type in your tray and desk sizes (or upload a 3D model of your desk), turn on Gridfinity for a bin grid in the floor, watch the 3D model update, and download print-ready files for your exact size.
 
 **Download everything:** [Desk-extension-main.zip](https://github.com/luxry-xy/Desk-extension/archive/refs/heads/main.zip)
 

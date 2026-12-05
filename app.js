@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { STLExporter } from 'three/addons/exporters/STLExporter.js';
 import { STLLoader } from 'three/addons/loaders/STLLoader.js';
 import { OBJLoader } from 'three/addons/loaders/OBJLoader.js';
@@ -11,7 +12,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import Module from 'https://cdn.jsdelivr.net/npm/manifold-3d@3.5.5/manifold.js';
 
 const $ = id => document.getElementById(id);
-const DEFAULTS = { W: 15, D: 13, H: 2, T: 9.25, HW: 7, B: 0.25, Y: 0, DW: 28.75, DD: 17.5, DT: 0.25 };
+const DEFAULTS = { W: 15, D: 13, H: 2, T: 9.25, HW: 7, B: 0.25, Y: 0, DW: 28.75, DD: 17.5, DT: 0.25, G: 0, GC: 8, GR: 7 };
+const GF = { pitch: 42, clear: 0.5, unitH: 7, plateH: 4.65 };   // Gridfinity sizes in mm
 const KEYS = Object.keys(DEFAULTS);
 
 // ---------- read / write the inputs ----------
@@ -19,18 +21,27 @@ function readParams() {
   const p = {};
   for (const k of KEYS) {
     const el = $(k);
+    if (el.type === 'checkbox') { p[k] = el.checked ? 1 : 0; continue; }
     let v = parseFloat(el.value);
     if (!Number.isFinite(v)) v = DEFAULTS[k];
     p[k] = Math.min(+el.max, Math.max(+el.min, v));
   }
+  p.GC = Math.round(p.GC); p.GR = Math.round(p.GR);
+  if (p.G) {
+    // Tray inside = whole grid squares + 0.5 mm clearance; walls are 0.25 in each side.
+    p.W = +((p.GC * GF.pitch + GF.clear) / 25.4 + 0.5).toFixed(3);
+    p.D = +((p.GR * GF.pitch + GF.clear) / 25.4 + 0.5).toFixed(3);
+  }
+  $('W').disabled = $('D').disabled = !!p.G;
+  $('gfOpts').hidden = !p.G;
   p.Tmax = +(p.D - 3.75).toFixed(2);
   p.T = Math.min(p.T, p.Tmax);
   if (p.HW > 0 && p.HW < 3) p.HW = 3;
   $('T').max = p.Tmax;
-  for (const k of KEYS) if (document.activeElement !== $(k) && +$(k).value !== p[k]) $(k).value = p[k];
+  for (const k of KEYS) if ($(k).type !== 'checkbox' && document.activeElement !== $(k) && +$(k).value !== p[k]) $(k).value = p[k];
   return p;
 }
-function writeParams(p) { for (const k of KEYS) if (k in p) $(k).value = p[k]; }
+function writeParams(p) { for (const k of KEYS) if (k in p) { if ($(k).type === 'checkbox') $(k).checked = !!p[k]; else $(k).value = p[k]; } }
 function paramsFromHash() {
   const q = new URLSearchParams(location.hash.slice(1)), p = {};
   for (const k of KEYS) if (q.has(k) && Number.isFinite(+q.get(k))) p[k] = +q.get(k);
@@ -93,6 +104,37 @@ function toGeometry(m) {
   return out;
 }
 
+// ---------- Gridfinity ----------
+// Points around a rounded rectangle (centred on cx, cy) at height z.
+function rrect(cx, cy, w, h, r, z, seg = 6) {
+  const pts = [];
+  for (const [sx, sy, a0] of [[1, 1, 0], [-1, 1, 90], [-1, -1, 180], [1, -1, 270]])
+    for (let i = 0; i <= seg; i++) {
+      const a = (a0 + (i / seg) * 90) * Math.PI / 180;
+      pts.push([cx + sx * (w / 2 - r) + r * Math.cos(a), cy + sy * (h / 2 - r) + r * Math.sin(a), z]);
+    }
+  return pts;
+}
+// Standard baseplate (mm, origin at the plate's lower-left corner, z = 0 at its bottom).
+// Each pocket: 0.7 mm 45° chamfer, 1.8 mm straight, 2.15 mm 45° chamfer.
+function gridfinityPlate(cols, rows) {
+  const P = GF.pitch;
+  const plate = keep(Manifold.hull([...rrect(cols * P / 2, rows * P / 2, cols * P, rows * P, 4, 0, 8), ...rrect(cols * P / 2, rows * P / 2, cols * P, rows * P, 4, GF.plateH, 8)]));
+  const pocket = union([
+    keep(Manifold.hull([...rrect(0, 0, 36.1, 36.1, 1.05, -0.1), ...rrect(0, 0, 40.6, 40.6, 3.3, 2.15)])),
+    keep(Manifold.hull([...rrect(0, 0, 40.6, 40.6, 3.3, 2.15), ...rrect(0, 0, 40.6, 40.6, 3.3, 3.95)])),
+    keep(Manifold.hull([...rrect(0, 0, 40.6, 40.6, 3.3, 3.95), ...rrect(0, 0, 42.2, 42.2, 4.1, GF.plateH + 0.1)])),
+  ]);
+  const cuts = [];
+  for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) cuts.push(keep(pocket.translate([(i + 0.5) * P, (j + 0.5) * P, 0])));
+  return minus(plate, cuts);
+}
+function gridfinityInfo(p) {
+  const room = (p.H - 0.25 - 0.35) * 25.4;   // floor to just under the stop block
+  return { maxU: Math.max(0, Math.floor(room / GF.unitH)), room };
+}
+
+let extras = {};   // extra downloads (mm), e.g. a separate Gridfinity baseplate
 // ---------- the design ----------
 function layout(p) {
   const hw = p.W / 2, yc = p.Y;
@@ -121,6 +163,11 @@ function buildParts(p) {
                   rod([f + 0.3, yc - py, zc], [f + 2, yc - py, zc], 0.375),
                   rod([f + 2, yc - p.HW / 2, zc], [f + 2, yc + p.HW / 2, zc], 0.4375, 0.15));
     }
+    if (p.G) {
+      // Rows run front to back (X), columns side to side (Y).
+      pieces.push(keep(keep(gridfinityPlate(p.GR, p.GC).scale(1 / 25.4)).translate([
+        f - D / 2 - p.GR * GF.pitch / 2 / 25.4, yc - p.GC * GF.pitch / 2 / 25.4, -H + 0.25])));
+    }
     const tray = union(pieces);
 
     // Rails: slotted bar with three screw holes.
@@ -139,6 +186,7 @@ function buildParts(p) {
       [rod([stopRear + 0.5, yc + 1, -0.4], [stopRear + 0.5, yc + 1, 0.1], 0.085, 0, 24),
        rod([stopRear + 0.5, yc - 1, -0.4], [stopRear + 0.5, yc - 1, 0.1], 0.085, 0, 24)]);
 
+    extras = p.G ? { 'gridfinity-baseplate': toGeometry(gridfinityPlate(p.GC, p.GR)) } : {};
     return { 'paper-tray': toGeometry(tray), 'left-rail': toGeometry(rails[0]), 'right-rail': toGeometry(rails[1]), 'stop-block': toGeometry(stop) };
   } finally {
     emptyTrash();
@@ -168,6 +216,33 @@ const deskMat = new THREE.MeshStandardMaterial({ color: 0xc9cdd3, roughness: 0.8
 const deskLineMat = new THREE.LineBasicMaterial({ color: 0x9aa0a8, transparent: true, opacity: 0.6 });
 
 const parts = {};
+const bins = new THREE.Group(); scene.add(bins);
+const BIN_COLORS = [0x8fb8de, 0xa8d5a2, 0xf2c179, 0xd7a8e0, 0xf09a8f, 0x9fd6d2];
+function placeBins(p) {
+  for (const c of [...bins.children]) { c.geometry.dispose(); bins.remove(c); }
+  if (!p.G) { $('gfInfo').textContent = ''; return; }
+  const { f, yc } = layout(p), info = gridfinityInfo(p);
+  const u = Math.min(info.maxU, 3);
+  $('gfInfo').textContent = `${p.GC} × ${p.GR} grid · tray ${p.W.toFixed(2)} × ${p.D.toFixed(2)} in · fits bins up to ${info.maxU}u tall (${(info.maxU * GF.unitH)} mm)` +
+    (info.maxU < 2 ? ' — make the tray taller for useful bins.' : '');
+  if (!$('GB').checked || u < 1) return;
+  const P = GF.pitch / 25.4, x0 = f - p.D / 2 - p.GR * P / 2, y0 = yc - p.GC * P / 2, z0 = -p.H + 0.25;
+  const used = Array.from({ length: p.GR }, () => Array(p.GC).fill(false));
+  const shapes = [[2, 2], [1, 2], [1, 1], [2, 1], [1, 1], [1, 3], [1, 1], [2, 2], [1, 1]];
+  let n = 0;
+  for (let r = 0; r < p.GR; r++) for (let c = 0; c < p.GC; c++) {
+    if (used[r][c] || (r + c) % 3 === 2) continue;           // leave some empty squares
+    const [h, w] = shapes[n % shapes.length];
+    if (r + h > p.GR || c + w > p.GC) continue;
+    let free = true; for (let i = 0; i < h; i++) for (let j = 0; j < w; j++) free = free && !used[r + i][c + j];
+    if (!free) continue;
+    for (let i = 0; i < h; i++) for (let j = 0; j < w; j++) used[r + i][c + j] = true;
+    const g = new RoundedBoxGeometry(h * P - 0.02, w * P - 0.02, u * GF.unitH / 25.4, 3, 0.12);
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: BIN_COLORS[n % BIN_COLORS.length], roughness: 0.6 }));
+    m.position.set(x0 + (r + h / 2) * P, y0 + (c + w / 2) * P, z0 + u * GF.unitH / 25.4 / 2 + 0.01);
+    bins.add(m); n++;
+  }
+}
 for (const n of Object.keys(MATS)) { parts[n] = new THREE.Mesh(new THREE.BufferGeometry(), MATS[n]); scene.add(parts[n]); }
 
 // Desk: either a simple clear box from the inputs, or the uploaded model shown the same clear way.
@@ -223,7 +298,7 @@ const slider = $('s'), sv = $('sv'), btn = $('toggle');
 const pull = { pos: 0, goal: null, max: DEFAULTS.T };
 function setPos(v) {
   pull.pos = Math.max(0, Math.min(pull.max, v));
-  parts['paper-tray'].position.x = pull.pos;
+  parts['paper-tray'].position.x = bins.position.x = pull.pos;
   slider.value = pull.pos; sv.textContent = pull.pos.toFixed(2) + ' in';
   btn.textContent = pull.pos > pull.max / 2 ? 'Push in' : 'Pull out';
 }
@@ -241,11 +316,13 @@ function rebuild() {
       const geos = buildParts(p);
       for (const [n, g] of Object.entries(geos)) { parts[n].geometry.dispose(); parts[n].geometry = g; }
       pull.max = p.T; slider.max = p.T; setPos(Math.min(pull.pos, p.T));
+      placeBins(p);
       const desk = placeDesk(p);
       checkFit(p, desk);
       current = p;
       if (!framed) { frame(); framed = true; }
       if (needDeskFrame) { needDeskFrame = false; frameDesk(); }
+      if (lookInside) { lookInside = false; frameAbove(p); }
       hint.textContent = 'Drag to rotate · scroll to zoom · right-drag to pan';
       history.replaceState(null, '', '#' + KEYS.map(k => `${k}=${p[k]}`).join('&'));
     } catch (err) {
@@ -256,6 +333,19 @@ function rebuild() {
 }
 const schedule = () => { clearTimeout(timer); timer = setTimeout(rebuild, 250); };
 for (const k of KEYS) $(k).addEventListener('input', schedule);
+$('GB').addEventListener('input', () => { if (current) placeBins(current); });
+// Turning Gridfinity on: pull the tray out and look down into it so the grid is visible.
+let lookInside = false;
+$('G').addEventListener('input', () => { if ($('G').checked) lookInside = true; });
+function frameAbove(p) {
+  const { f, yc } = layout(p);
+  const c = new THREE.Vector3(f - p.D / 2 + p.T, yc, -p.H / 2);
+  const d = Math.max(p.W, p.D) * 1.9 + 6;
+  controls.target.copy(c);
+  camera.position.set(c.x + d * 0.75, c.y - d * 0.35, c.z + d * 0.85);
+  camera.updateProjectionMatrix();
+  pull.goal = p.T;
+}
 for (const id of ['DU', 'UP', 'DZ']) $(id).addEventListener('input', () => { if (current) { checkFit(current, placeDesk(current)); frameDesk(); } });
 $('reset').addEventListener('click', () => { writeParams(DEFAULTS); framed = false; rebuild(); });
 $('share').addEventListener('click', async () => {
@@ -349,7 +439,7 @@ function featureScript(p) {
 import(path : "onshape/std/common.fs", version : "3132.0");
 
 // Desk Extension, custom size. Made at https://luxry-xy.github.io/Desk-extension/
-// Tray ${p.W} x ${p.D} in, ${p.H} in tall, pulls out ${p.T} in, handle ${p.HW ? p.HW + ' in' : 'none'}.
+${p.G ? `// Gridfinity ${p.GC} x ${p.GR}: the tray is sized for the grid, but the baseplate itself is only in the STL files\n// (paper-tray.stl has it built in; gridfinity-baseplate.stl is a separate drop-in plate).\n` : ''}// Tray ${p.W} x ${p.D} in, ${p.H} in tall, pulls out ${p.T} in, handle ${p.HW ? p.HW + ' in' : 'none'}.
 // Placement: desk front edge at x = 0 (+x points toward you), desk centre line at y = 0,
 // desk underside at z = 0. Move the parts to your desk after inserting the feature.
 
@@ -461,13 +551,13 @@ Re-open this size: https://luxry-xy.github.io/Desk-extension/#${KEYS.map(k => `$
 
 Tray: ${p.W} in wide x ${p.D} in deep x ${p.H} in tall
 Pull-out: ${p.T} in
-Handle: ${p.HW ? p.HW + ' in wide' : 'none'}
+Handle: ${p.HW ? p.HW + ' in wide' : 'none'}${p.G ? `\nGridfinity: ${p.GC} x ${p.GR} grid (42 mm squares) built into the tray floor; bins up to ${gridfinityInfo(p).maxU}u tall fit under the desk` : ''}
 Desk: ${upload.raw ? 'uploaded model (' + upload.name + ')' : p.DW + ' x ' + p.DD + ' in'}, top ${p.DT} in thick
 
 Files
   paper-tray.stl, left-rail.stl, right-rail.stl, stop-block.stl
       3D-print meshes in millimetres, placed as they sit under the desk.
-  paper_tray_custom.fs
+${p.G ? '  gridfinity-baseplate.stl\n      A separate ' + p.GC + ' x ' + p.GR + ' Gridfinity baseplate (mm). Use it if you build the tray another way\n      (for example from wood) and want to drop a baseplate in. The printed tray already has one.\n' : ''}  paper_tray_custom.fs
       Onshape FeatureScript. Paste it into a Feature Studio, then add
       "Pull-out paper tray (custom)" in a Part Studio for an exact, filleted CAD model.
 
@@ -485,7 +575,8 @@ $('dl').addEventListener('click', async () => {
   const b = $('dl'); b.disabled = true; b.textContent = 'Preparing…';
   await new Promise(r => setTimeout(r, 30));
   try {
-    const files = Object.entries(parts).map(([n, m]) => [n + '.stl', stlBytes(m.geometry)]);
+    const files = [...Object.entries(parts).map(([n, m]) => [n + '.stl', stlBytes(m.geometry)]),
+                   ...Object.entries(extras).map(([n, g]) => [n + '.stl', stlBytes(g.clone().scale(1 / 25.4, 1 / 25.4, 1 / 25.4))])];
     files.push(['paper_tray_custom.fs', featureScript(current)], ['README.txt', readme(current)]);
     const url = URL.createObjectURL(makeZip(files));
     const a = Object.assign(document.createElement('a'), { href: url, download: `desk-extension-${current.W}x${current.D}x${current.H}in.zip` });
@@ -510,4 +601,4 @@ renderer.setAnimationLoop(() => {
   controls.update(); renderer.render(scene, camera);
 });
 // Exposed for testing in the browser console.
-window.deskExt = { readParams, buildParts, featureScript, makeZip, stlBytes, parts };
+window.deskExt = { readParams, buildParts, featureScript, makeZip, stlBytes, parts, get extras() { return extras; } };

@@ -37,7 +37,14 @@
       <label><span class="t">Pull-out<span class="unit">how far it opens</span></span><input type="number" id="T" value="9.25" min="2" max="9.25" step="0.25"><em>in</em></label>
       <label><span class="t">Handle width<span class="unit">0 = no handle</span></span><input type="number" id="HW" value="7" min="0" max="14" step="0.25"><em>in</em></label>
       <label><span class="t">Set back<span class="unit">behind desk edge</span></span><input type="number" id="B" value="0.25" min="0" max="6" step="0.25"><em>in</em></label>
-      <label><span class="t">Shift<span class="unit">+ right / − left</span></span><input type="number" id="Y" value="0" min="-20" max="20" step="0.25"><em>in</em></label>
+      <label title="Slides the tray sideways along the desk edge. 0 centres it under the desk. Positive moves it to your right as you sit at the desk, negative to your left."><span class="t">Shift sideways<span class="unit">0 = centred · + your right · − your left</span></span><input type="number" id="Y" value="0" min="-20" max="20" step="0.25"><em>in</em></label>
+      <label class="toggle"><input type="checkbox" id="G"><span>Gridfinity<span class="unit">size the tray in 42 mm grid squares, with a baseplate built into the floor</span></span></label>
+      <div id="gfOpts" hidden>
+        <label><span class="t">Columns<span class="unit">grid squares side to side</span></span><input type="number" id="GC" value="8" min="4" max="16" step="1"><em>×</em></label>
+        <label><span class="t">Rows<span class="unit">grid squares front to back</span></span><input type="number" id="GR" value="7" min="4" max="14" step="1"><em>×</em></label>
+        <label class="toggle"><input type="checkbox" id="GB" checked><span>Show sample bins</span></label>
+        <p class="gf-info" id="gfInfo"></p>
+      </div>
     </div>
 
     <div class="group">
@@ -76,7 +83,7 @@
     <button type="button" class="btn" id="share">Copy link to this size</button>
     <button type="button" class="btn" id="reset">Reset to original</button>
   </div>
-  <p class="note small">The zip holds 3D-print STL files (mm) for the tray, both rails and the stop block, plus an Onshape script with your sizes for a precise CAD model.</p>
+  <p class="note small">The zip holds 3D-print STL files (mm) for the tray, both rails and the stop block, plus an Onshape script with your sizes for a precise CAD model. With Gridfinity on, it also includes a separate baseplate.</p>
 
   <div class="buttons">
     <a class="btn" href="https://github.com/luxry-xy/Desk-extension">View on GitHub</a>

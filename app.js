@@ -13,6 +13,7 @@ import Module from 'https://cdn.jsdelivr.net/npm/manifold-3d@3.5.5/manifold.js';
 
 const $ = id => document.getElementById(id);
 const DEFAULTS = { W: 15, D: 13, H: 2, T: 9.25, HW: 7, B: 0.25, Y: 0, DW: 28.75, DD: 17.5, DT: 0.25, G: 0, GC: 8, GR: 7 };
+const STUD_R = 0.1875;   // handle studs: 3/8 in across. Sockets are 0.01 in bigger.
 const GF = { pitch: 42, clear: 0.5, unitH: 7, plateH: 4.65 };   // Gridfinity sizes in mm
 const KEYS = Object.keys(DEFAULTS);
 
@@ -37,6 +38,7 @@ function readParams() {
   p.Tmax = +(p.D - 3.75).toFixed(2);
   p.T = Math.min(p.T, p.Tmax);
   if (p.HW > 0 && p.HW < 3) p.HW = 3;
+  p.HW = Math.min(p.HW, Math.floor((p.W + 2.425) * 4) / 4);   // keep the handle's feet on the front panel
   $('T').max = p.Tmax;
   for (const k of KEYS) if ($(k).type !== 'checkbox' && document.activeElement !== $(k) && +$(k).value !== p[k]) $(k).value = p[k];
   return p;
@@ -90,6 +92,12 @@ function rod(a, b, r, e = 0, seg = 40) {
   const start = a.map((v, i) => (i === ax ? Math.min(a[i], b[i]) : v));
   return keep(m.translate(start));
 }
+// Cone (or straight rod) along +X from x0 to x1, radius r0 at x0 and r1 at x1.
+function coneX(x0, x1, y, z, r0, r1, seg = 40) {
+  return keep(keep(keep(Manifold.cylinder(x1 - x0, r0, r1, seg)).rotate([0, 90, 0])).translate([x0, y, z]));
+}
+// Extrude a convex outline: hull of the same points at two depths. pts are [u, v]; place(u, v, w) gives [x, y, z].
+const prism = (pts, w0, w1, place) => keep(Manifold.hull(pts.flatMap(([u, v]) => [place(u, v, w0), place(u, v, w1)])));
 const union = list => keep(Manifold.union(list));
 const minus = (base, tools) => keep(base.subtract(union(tools)));
 function toGeometry(m) {
@@ -147,7 +155,7 @@ function layout(p) {
 
 function buildParts(p) {
   const { hw, yc, f, zc, railLen, stopRear } = layout(p);
-  const D = p.D, H = p.H;
+  const D = p.D, H = p.H, ribBot = Math.max(-1.3, -H + 0.2);
   try {
     // Tray: hollow rounded box, then every piece joined into one solid.
     const shell = minus(rbox(f - D, f, yc - hw, yc + hw, -H, -0.5, 0.12),
@@ -156,12 +164,25 @@ function buildParts(p) {
       rbox(f - D, f, yc + hw - 0.1, yc + hw + 0.4375, -0.75, -0.5, 0.06),
       rbox(f - D, f, yc - hw - 0.4375, yc - hw + 0.1, -0.75, -0.5, 0.06),
       rbox(f, f + 0.5, yc - hw - 1.0625, yc + hw + 1.0625, -H, -0.125, 0.12),
-      rbox(f - D, f - D + 0.25, yc - 1, yc + 1, -0.55, -0.125, 0.06)];
+      // Stop tab: wider at the base so it flares into the back wall, with a brace behind it.
+      prism([[yc - 1.4, -0.55], [yc + 1.4, -0.55], [yc + 1, -0.125], [yc - 1, -0.125]], f - D, f - D + 0.25, (y, z, x) => [x, y, z]),
+      prism([[f - D + 0.01, -0.42], [f - D - 0.32, -0.68], [f - D - 0.32, ribBot + 0.3], [f - D + 0.01, ribBot]], yc - 0.7, yc + 0.7, (x, z, y) => [x, y, z])];
+    let handle = null;
     if (p.HW > 0) {
-      const py = p.HW / 2 - 0.75;
-      pieces.push(rod([f + 0.3, yc + py, zc], [f + 2, yc + py, zc], 0.375),
-                  rod([f + 0.3, yc - py, zc], [f + 2, yc - py, zc], 0.375),
-                  rod([f + 2, yc - p.HW / 2, zc], [f + 2, yc + p.HW / 2, zc], 0.4375, 0.15));
+      // Two studs on the front panel. The handle is its own part and pushes onto them.
+      const py = p.HW / 2 - 0.75, footR = Math.min(0.6, (H - 0.125) / 2);
+      const hp = [], socks = [];
+      for (const y of [yc + py, yc - py]) {
+        pieces.push(rod([f + 0.45, y, zc], [f + 1.1, y, zc], STUD_R, 0.06, 32));
+        hp.push(rod([f + 0.5, y, zc], [f + 2, y, zc], 0.375),
+                coneX(f + 0.5, f + 0.8, y, zc, footR, 0.375),                          // flared foot on the panel
+                keep(Manifold.hull([coneX(f + 1.45, f + 1.5, y, zc, 0.375, 0.375),        // blend where the post meets the bar
+                                    rod([f + 2, y - 0.55, zc], [f + 2, y + 0.55, zc], 0.4375)])));
+        socks.push(rod([f + 0.49, y, zc], [f + 1.15, y, zc], STUD_R + 0.005, 0, 32),
+                   coneX(f + 0.49, f + 0.56, y, zc, STUD_R + 0.075, STUD_R + 0.005, 32));  // lead-in
+      }
+      hp.push(rod([f + 2, yc - p.HW / 2, zc], [f + 2, yc + p.HW / 2, zc], 0.4375, 0.15));
+      handle = minus(union(hp), socks);
     }
     if (p.G) {
       // Rows run front to back (X), columns side to side (Y).
@@ -187,7 +208,7 @@ function buildParts(p) {
        rod([stopRear + 0.5, yc - 1, -0.4], [stopRear + 0.5, yc - 1, 0.1], 0.085, 0, 24)]);
 
     extras = p.G ? { 'gridfinity-baseplate': toGeometry(gridfinityPlate(p.GC, p.GR)) } : {};
-    return { 'paper-tray': toGeometry(tray), 'left-rail': toGeometry(rails[0]), 'right-rail': toGeometry(rails[1]), 'stop-block': toGeometry(stop) };
+    return { 'paper-tray': toGeometry(tray), 'handle': handle ? toGeometry(handle) : new THREE.BufferGeometry(), 'left-rail': toGeometry(rails[0]), 'right-rail': toGeometry(rails[1]), 'stop-block': toGeometry(stop) };
   } finally {
     emptyTrash();
   }
@@ -208,6 +229,7 @@ const fill = new THREE.DirectionalLight(0xffffff, 0.8); fill.position.set(-24, 2
 
 const MATS = {
   'paper-tray': new THREE.MeshStandardMaterial({ color: 0xd9b885, roughness: 0.55 }),
+  'handle': new THREE.MeshStandardMaterial({ color: 0xc7a373, roughness: 0.5 }),
   'left-rail': new THREE.MeshStandardMaterial({ color: 0x3f3f46, roughness: 0.5, metalness: 0.1 }),
   'right-rail': new THREE.MeshStandardMaterial({ color: 0x3f3f46, roughness: 0.5, metalness: 0.1 }),
   'stop-block': new THREE.MeshStandardMaterial({ color: 0xcc3333, roughness: 0.5 }),
@@ -284,7 +306,7 @@ function checkFit(p, desk) {
 let framed = false;
 function frame() {
   const box = new THREE.Box3();
-  for (const m of Object.values(parts)) box.expandByObject(m);
+  for (const m of Object.values(parts)) if (m.visible) box.expandByObject(m);
   const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length();
   c.x += pull.max / 2;
   controls.target.copy(c);
@@ -298,7 +320,7 @@ const slider = $('s'), sv = $('sv'), btn = $('toggle');
 const pull = { pos: 0, goal: null, max: DEFAULTS.T };
 function setPos(v) {
   pull.pos = Math.max(0, Math.min(pull.max, v));
-  parts['paper-tray'].position.x = bins.position.x = pull.pos;
+  parts['paper-tray'].position.x = parts.handle.position.x = bins.position.x = pull.pos;
   slider.value = pull.pos; sv.textContent = pull.pos.toFixed(2) + ' in';
   btn.textContent = pull.pos > pull.max / 2 ? 'Push in' : 'Pull out';
 }
@@ -314,7 +336,7 @@ function rebuild() {
   requestAnimationFrame(() => setTimeout(() => {
     try {
       const geos = buildParts(p);
-      for (const [n, g] of Object.entries(geos)) { parts[n].geometry.dispose(); parts[n].geometry = g; }
+      for (const [n, g] of Object.entries(geos)) { parts[n].geometry.dispose(); parts[n].geometry = g; parts[n].visible = !!g.attributes.position; }
       pull.max = p.T; slider.max = p.T; setPos(Math.min(pull.pos, p.T));
       placeBins(p);
       const desk = placeDesk(p);
@@ -458,6 +480,21 @@ function roundAll(context is Context, id is Id, body is Query, r)
 opFillet(context, id, { "entities" : qOwnedByBody(body, EntityType.EDGE), "radius" : r * inch });
 }
 
+function blend(context is Context, id is Id, body is Query, pts is array, radii is array)
+{
+var edges = [];
+for (var p in pts)
+edges = append(edges, qContainsPoint(qOwnedByBody(body, EntityType.EDGE), p * inch));
+for (var i = 0; i < size(radii); i += 1)
+{
+try silent
+{
+opFillet(context, id + ("r" ~ i), { "entities" : qUnion(edges), "radius" : radii[i] * inch });
+return;
+}
+}
+}
+
 function nameIt(context is Context, q is Query, n is string, c is Color)
 {
 setProperty(context, { "entities" : q, "propertyType" : PropertyType.NAME, "value" : n });
@@ -494,17 +531,18 @@ opBoolean(context, id + "hollow", { "tools" : qCreatedBy(id + "trayCut", EntityT
 mkBox(context, id + "lipL", tx - D, tx, yc + (hw - 0.1), yc + (hw + 0.4375), -0.75, -0.5);
 mkBox(context, id + "lipR", tx - D, tx, yc - (hw + 0.4375), yc - (hw - 0.1), -0.75, -0.5);
 mkBox(context, id + "panel", tx, tx + 0.5, yc - (hw + 1.0625), yc + (hw + 1.0625), -H, -0.125);
-mkBox(context, id + "tab", tx - D, tx - D + 0.25, yc - 1, yc + 1, -0.55, -0.125);
-var tools = [qCreatedBy(id + "trayOuter", EntityType.BODY), qCreatedBy(id + "lipL", EntityType.BODY), qCreatedBy(id + "lipR", EntityType.BODY), qCreatedBy(id + "panel", EntityType.BODY), qCreatedBy(id + "tab", EntityType.BODY)];
-if (HW > 0)
-{
-const py = HW / 2 - 0.75;
-cyl(context, id + "postL", vector(tx + 0.4, yc + py, zc), vector(tx + 2, yc + py, zc), 0.375);
-cyl(context, id + "postR", vector(tx + 0.4, yc - py, zc), vector(tx + 2, yc - py, zc), 0.375);
-cyl(context, id + "bar", vector(tx + 2, yc - HW / 2, zc), vector(tx + 2, yc + HW / 2, zc), 0.4375);
-tools = concatenateArrays([tools, [qCreatedBy(id + "postL", EntityType.BODY), qCreatedBy(id + "postR", EntityType.BODY), qCreatedBy(id + "bar", EntityType.BODY)]]);
-}
-opBoolean(context, id + "trayJoin", { "tools" : qUnion(tools), "operationType" : BooleanOperationType.UNION });
+// Stop tab: wider at the base so it flares into the back wall, with a brace behind it
+var tabSk = newSketchOnPlane(context, id + "tabSk", { "sketchPlane" : plane(vector(tx - D, 0, 0) * inch, vector(1, 0, 0), vector(0, 1, 0)) });
+skPolyline(tabSk, "tab", { "points" : [vector(yc - 1.4, -0.55) * inch, vector(yc + 1.4, -0.55) * inch, vector(yc + 1, -0.125) * inch, vector(yc - 1, -0.125) * inch, vector(yc - 1.4, -0.55) * inch] });
+skSolve(tabSk);
+opExtrude(context, id + "tab", { "entities" : qSketchRegion(id + "tabSk"), "direction" : vector(1, 0, 0), "endBound" : BoundingType.BLIND, "endDepth" : 0.25 * inch });
+const ribBot = max(-1.3, -H + 0.2);
+var ribSk = newSketchOnPlane(context, id + "ribSk", { "sketchPlane" : plane(vector(0, yc + 0.7, 0) * inch, vector(0, -1, 0), vector(1, 0, 0)) });
+skPolyline(ribSk, "rib", { "points" : [vector(tx - D + 0.01, -0.42) * inch, vector(tx - D - 0.32, -0.68) * inch, vector(tx - D - 0.32, ribBot + 0.3) * inch, vector(tx - D + 0.01, ribBot) * inch, vector(tx - D + 0.01, -0.42) * inch] });
+skSolve(ribSk);
+opExtrude(context, id + "rib", { "entities" : qSketchRegion(id + "ribSk"), "direction" : vector(0, -1, 0), "endBound" : BoundingType.BLIND, "endDepth" : 1.4 * inch });
+opDeleteBodies(context, id + "skDel", { "entities" : qUnion([qCreatedBy(id + "tabSk", EntityType.BODY), qCreatedBy(id + "ribSk", EntityType.BODY)]) });
+opBoolean(context, id + "trayJoin", { "tools" : qUnion([qCreatedBy(id + "trayOuter", EntityType.BODY), qCreatedBy(id + "lipL", EntityType.BODY), qCreatedBy(id + "lipR", EntityType.BODY), qCreatedBy(id + "panel", EntityType.BODY), qCreatedBy(id + "tab", EntityType.BODY), qCreatedBy(id + "rib", EntityType.BODY)]), "operationType" : BooleanOperationType.UNION });
 const trayBody = qContainsPoint(qCreatedBy(id, EntityType.BODY), vector(tx - D / 2, yc, -H + 0.1) * inch);
 try
 {
@@ -513,6 +551,53 @@ roundAll(context, id + "rAll", trayBody, 0.12);
 catch
 {
 roundAll(context, id + "rAll2", trayBody, 0.06);
+}
+if (HW > 0)
+{
+// Studs on the front panel: the separately printed handle pushes onto these
+const py = HW / 2 - 0.75;
+const studR = 0.1875;
+const studEnd = tx + 1.1;
+for (var side in [1, -1])
+cyl(context, id + ("stud" ~ (side > 0 ? "L" : "R")), vector(tx + 0.45, yc + side * py, zc), vector(studEnd, yc + side * py, zc), studR);
+opBoolean(context, id + "studJoin", { "tools" : qUnion([trayBody, qCreatedBy(id + "studL", EntityType.BODY), qCreatedBy(id + "studR", EntityType.BODY)]), "operationType" : BooleanOperationType.UNION });
+blend(context, id + "studTip", trayBody, [vector(studEnd, yc + py + studR, zc), vector(studEnd, yc - py + studR, zc)], [0.06, 0.03]);
+blend(context, id + "studBase", trayBody, [vector(tx + 0.5, yc + py + studR, zc), vector(tx + 0.5, yc - py + studR, zc)], [0.03]);
+
+// Handle: its own part. Bar on two posts, each post with a flared foot that sits on the panel and a socket for a stud
+const hx0 = tx + 0.5;
+const footR = min(0.6, (H - 0.125) / 2);
+for (var side in [1, -1])
+{
+const sfx = side > 0 ? "L" : "R";
+cyl(context, id + ("post" ~ sfx), vector(hx0, yc + side * py, zc), vector(tx + 2, yc + side * py, zc), 0.375);
+fCone(context, id + ("foot" ~ sfx), { "bottomCenter" : vector(hx0, yc + side * py, zc) * inch, "topCenter" : vector(hx0 + 0.3, yc + side * py, zc) * inch, "bottomRadius" : footR * inch, "topRadius" : 0.375 * inch });
+}
+cyl(context, id + "bar", vector(tx + 2, yc - HW / 2, zc), vector(tx + 2, yc + HW / 2, zc), 0.4375);
+opBoolean(context, id + "handleJoin", { "tools" : qUnion([qCreatedBy(id + "postL", EntityType.BODY), qCreatedBy(id + "postR", EntityType.BODY), qCreatedBy(id + "footL", EntityType.BODY), qCreatedBy(id + "footR", EntityType.BODY), qCreatedBy(id + "bar", EntityType.BODY)]), "operationType" : BooleanOperationType.UNION });
+const handleBody = qContainsPoint(qCreatedBy(id, EntityType.BODY), vector(tx + 2, yc + py, zc) * inch);
+const bx = tx + 2 - sqrt(0.4375 * 0.4375 - 0.375 * 0.375);
+blend(context, id + "bBar", handleBody, [vector(bx, yc + py, zc + 0.375), vector(bx, yc - py, zc + 0.375)], [0.15, 0.08]);
+const hSharp = qSubtraction(qOwnedByBody(handleBody, EntityType.EDGE), qAdjacent(qCreatedBy(id + "bBar", EntityType.FACE), AdjacencyType.EDGE, EntityType.EDGE));
+try
+{
+opFillet(context, id + "hRound", { "entities" : hSharp, "radius" : 0.08 * inch });
+}
+catch
+{
+opFillet(context, id + "hRound2", { "entities" : hSharp, "radius" : 0.04 * inch });
+}
+// Sockets: 0.01 in looser than the studs, with a lead-in chamfer so the handle finds the studs easily
+var socks = [];
+for (var side in [1, -1])
+{
+const sfx = side > 0 ? "L" : "R";
+cyl(context, id + ("sock" ~ sfx), vector(hx0 - 0.01, yc + side * py, zc), vector(hx0 + 0.65, yc + side * py, zc), studR + 0.005);
+fCone(context, id + ("lead" ~ sfx), { "bottomCenter" : vector(hx0 - 0.01, yc + side * py, zc) * inch, "topCenter" : vector(hx0 + 0.06, yc + side * py, zc) * inch, "bottomRadius" : (studR + 0.075) * inch, "topRadius" : (studR + 0.005) * inch });
+socks = concatenateArrays([socks, [qCreatedBy(id + ("sock" ~ sfx), EntityType.BODY), qCreatedBy(id + ("lead" ~ sfx), EntityType.BODY)]]);
+}
+opBoolean(context, id + "sockCut", { "tools" : qUnion(socks), "targets" : handleBody, "operationType" : BooleanOperationType.SUBTRACTION });
+nameIt(context, handleBody, "Handle", color(0.78, 0.64, 0.45));
 }
 nameIt(context, trayBody, "Paper Tray", color(0.85, 0.72, 0.52));
 
@@ -555,8 +640,10 @@ Handle: ${p.HW ? p.HW + ' in wide' : 'none'}${p.G ? `\nGridfinity: ${p.GC} x ${p
 Desk: ${upload.raw ? 'uploaded model (' + upload.name + ')' : p.DW + ' x ' + p.DD + ' in'}, top ${p.DT} in thick
 
 Files
-  paper-tray.stl, left-rail.stl, right-rail.stl, stop-block.stl
-      3D-print meshes in millimetres, placed as they sit under the desk.
+  paper-tray.stl, ${p.HW ? 'handle.stl, ' : ''}left-rail.stl, right-rail.stl, stop-block.stl
+      3D-print meshes in millimetres, placed as they sit under the desk.${p.HW ? `
+      The handle prints on its own and pushes onto the two studs on the tray's front panel.
+      If it is loose, add a drop of glue; if it is too tight, sand the studs lightly.` : ''}
 ${p.G ? '  gridfinity-baseplate.stl\n      A separate ' + p.GC + ' x ' + p.GR + ' Gridfinity baseplate (mm). Use it if you build the tray another way\n      (for example from wood) and want to drop a baseplate in. The printed tray already has one.\n' : ''}  paper_tray_custom.fs
       Onshape FeatureScript. Paste it into a Feature Studio, then add
       "Pull-out paper tray (custom)" in a Part Studio for an exact, filleted CAD model.
@@ -575,7 +662,7 @@ $('dl').addEventListener('click', async () => {
   const b = $('dl'); b.disabled = true; b.textContent = 'Preparing…';
   await new Promise(r => setTimeout(r, 30));
   try {
-    const files = [...Object.entries(parts).map(([n, m]) => [n + '.stl', stlBytes(m.geometry)]),
+    const files = [...Object.entries(parts).filter(([, m]) => m.visible).map(([n, m]) => [n + '.stl', stlBytes(m.geometry)]),
                    ...Object.entries(extras).map(([n, g]) => [n + '.stl', stlBytes(g.clone().scale(1 / 25.4, 1 / 25.4, 1 / 25.4))])];
     files.push(['paper_tray_custom.fs', featureScript(current)], ['README.txt', readme(current)]);
     const url = URL.createObjectURL(makeZip(files));

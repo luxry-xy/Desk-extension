@@ -19,13 +19,15 @@ Type in your tray and desk sizes (or upload a 3D model of your desk), turn on Gr
 | File | What it is |
 |---|---|
 | [`cad/paper_tray.fs`](cad/paper_tray.fs) | Onshape FeatureScript that builds the whole model. You can change the pull-out distance. |
-| `cad/paper-tray.stl`, `left-rail.stl`, `right-rail.stl`, `stop-block.stl` | One mesh per part in millimetres, ready to 3D print. |
+| `cad/paper-tray.stl`, `handle.stl`, `left-rail.stl`, `right-rail.stl`, `stop-block.stl` | One mesh per part in millimetres, ready to 3D print. |
 | `cad/desk-board.stl` | The desk top, for reference only. |
-| `index.html`, `app.js`, `style.css` | The website: live 3D customizer and downloads. |
+| `index.html`, `app.js`, `style.css`, `favicon.svg` | The website: live 3D customizer and downloads. |
 | [`docs/design-log.md`](docs/design-log.md) | Each problem that came up and how it was solved. |
 
 ## How it works
 
 Two rails screw to the underside of the desk. The tray's side lips slide in the rails' slots. A small stop block stops the tray before it pulls all the way out. To use it, pull the round handle and push it back when you're done.
+
+The handle prints as its own part and pushes onto two studs on the tray's front panel, so both print flat without supports and the handle can be swapped or glued on later.
 
 See [`docs/design-log.md`](docs/design-log.md) for the full build story.

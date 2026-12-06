@@ -65,7 +65,7 @@ There are no moving parts besides the tray itself.
 
 **Problem:** Each piece (walls, lips, front panel, handle posts, bar) was rounded on its own and *then* glued together. The rounded corners ran into each other, so the tray looked like a pile of blocks stuck together, not one object.
 
-**Solution:** I changed the order: **join all the pieces into one solid first, then round every edge at once.** Now the corners curve into each other. The handle posts flow into the front panel and the bar, and the lips blend into the walls.
+**Solution:** I changed the order: **join all the pieces into one solid first, then round every edge at once.** Now the corners curve into each other, and the lips blend into the walls. (The handle later became its own part; see section 13.)
 
 The rails and stop block stay as separate parts on purpose. The tray has to slide in the rails, and the stop block goes on after the tray is installed.
 
@@ -102,6 +102,33 @@ The website builds the parts with [Manifold](https://github.com/elalish/manifold
 
 **Solution:** They now lift up and grow slightly when the pointer is over them, and press down when clicked. This also works with the "Reduce motion" setting on: the change is instant, without the animation.
 
+## 12. Weak spots where pieces meet
+
+**Problem:** The small tab on the back wall that hits the stop block was a thin square plate. Every time the tray is pulled all the way out, it takes the hit, and a sharp inside corner is where a print cracks. The handle posts also met the bar and the front panel at hard right angles.
+
+**Solution:**
+
+- The stop tab is now a **trapezoid**: 2 in wide at the top and 2.8 in wide where it meets the back wall, so the load spreads out.
+- A **brace** behind the tab ties it into the outside of the back wall. It had to be at least about 0.33 in deep: thinner than that and the 0.12 in rounding on both sides overlapped and the model failed to build.
+- Where each post meets the bar there's a **0.15 in fillet** (a rounded inside corner).
+
+## 13. Printing the handle on its own
+
+**Problem:** With the handle built into the tray, the tray couldn't lie flat on the print bed. The bar stuck out of the front and needed a lot of support material, and a broken handle meant reprinting the whole tray.
+
+**Solution:** The handle is now a **separate part** that pushes on:
+
+- The tray's front panel has two **studs**, 0.375 in across and 0.6 in long, with rounded tips so they slide in easily.
+- Each handle post ends in a **flared foot** (1.2 in across) that sits flat on the panel and spreads the pull over a bigger area.
+- Each foot has a **socket** 0.01 in (about 0.25 mm) wider than the stud, with a chamfered opening so it finds the stud. That's a snug push fit on most printers. If yours prints loose, add a drop of glue. If it's tight, lightly sand the studs.
+- The tray and handle now both print flat, and the website's download includes `handle.stl`.
+
+## 14. A tab icon
+
+**Problem:** The website showed a blank page icon in the browser tab.
+
+**Solution:** It now has its own icon: a tray with a round handle under a desk top.
+
 ---
 
 ## Problems inside Onshape
@@ -114,10 +141,13 @@ These were problems with writing the model's code, not with the tray itself:
 | Sphere-shaped handle ends failed a precondition | Used a fillet on the bar's ends instead |
 | An empty Feature Studio got saved by mistake and broke the rebuild | Now I check that the code is all there before saving |
 | Rounding failed on some edge combinations | Tries 0.12 in first and falls back to 0.06 in |
+| A 0.25 in fillet on the stop tab clashed with the round-every-edge step | Built the flare into the tab's shape (a trapezoid) instead of adding a fillet |
+| `qEdgeConvexityFilter` doesn't exist in FeatureScript | Picked the edges to round by leaving out the ones next to the bar fillet (`qAdjacent`) |
 
 ## Building it
 
 1. 3D print the STL files, or cut them from wood using the sizes in this log. A tray this size may need to be printed in pieces, or made from thin plywood.
 2. Screw the two rails under the desk with #8 screws. Use the tray itself as a spacer so the rails end up parallel.
-3. Slide the tray's lips into the slots from the front.
-4. With the tray pushed all the way in, screw the stop block to the desk, centered between the rails, with its front face 2.5 in behind the rails' front ends. The tray's back tab hits it when the tray is pulled out 9.25 in.
+3. Push the handle onto the two studs on the tray's front panel.
+4. Slide the tray's lips into the slots from the front.
+5. With the tray pushed all the way in, screw the stop block to the desk, centered between the rails, with its front face 2.5 in behind the rails' front ends. The tray's back tab hits it when the tray is pulled out 9.25 in.

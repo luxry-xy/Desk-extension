@@ -16,6 +16,21 @@ function roundAll(context is Context, id is Id, body is Query, r)
 opFillet(context, id, { "entities" : qOwnedByBody(body, EntityType.EDGE), "radius" : r * inch });
 }
 
+function blend(context is Context, id is Id, body is Query, pts is array, radii is array)
+{
+var edges = [];
+for (var p in pts)
+edges = append(edges, qContainsPoint(qOwnedByBody(body, EntityType.EDGE), p * inch));
+for (var i = 0; i < size(radii); i += 1)
+{
+try silent
+{
+opFillet(context, id + ("r" ~ i), { "entities" : qUnion(edges), "radius" : radii[i] * inch });
+return;
+}
+}
+}
+
 function nameIt(context is Context, q is Query, n is string, c is Color)
 {
 setProperty(context, { "entities" : q, "propertyType" : PropertyType.NAME, "value" : n });
@@ -44,11 +59,17 @@ opBoolean(context, id + "hollow", { "tools" : qCreatedBy(id + "trayCut", EntityT
 mkBox(context, id + "lipL", tx - 13, tx, yc + (hw - 0.1), yc + (hw + 0.4375), -0.75, -0.5);
 mkBox(context, id + "lipR", tx - 13, tx, yc - (hw + 0.4375), yc - (hw - 0.1), -0.75, -0.5);
 mkBox(context, id + "panel", tx, tx + 0.5, yc - (hw + 1.0625), yc + (hw + 1.0625), -2, -0.125);
-mkBox(context, id + "tab", tx - 13, tx - 12.75, yc - 1, yc + 1, -0.55, -0.125);
-cyl(context, id + "postL", vector(tx + 0.4, yc + 2.75, zc), vector(tx + 2, yc + 2.75, zc), 0.375);
-cyl(context, id + "postR", vector(tx + 0.4, yc - 2.75, zc), vector(tx + 2, yc - 2.75, zc), 0.375);
-cyl(context, id + "bar", vector(tx + 2, yc - 3.5, zc), vector(tx + 2, yc + 3.5, zc), 0.4375);
-opBoolean(context, id + "trayJoin", { "tools" : qUnion([qCreatedBy(id + "trayOuter", EntityType.BODY), qCreatedBy(id + "lipL", EntityType.BODY), qCreatedBy(id + "lipR", EntityType.BODY), qCreatedBy(id + "panel", EntityType.BODY), qCreatedBy(id + "tab", EntityType.BODY), qCreatedBy(id + "postL", EntityType.BODY), qCreatedBy(id + "postR", EntityType.BODY), qCreatedBy(id + "bar", EntityType.BODY)]), "operationType" : BooleanOperationType.UNION });
+// Stop tab: wider at the base so it flares into the back wall, with a brace behind it
+var tabSk = newSketchOnPlane(context, id + "tabSk", { "sketchPlane" : plane(vector(tx - 13, 0, 0) * inch, vector(1, 0, 0), vector(0, 1, 0)) });
+skPolyline(tabSk, "tab", { "points" : [vector(yc - 1.4, -0.55) * inch, vector(yc + 1.4, -0.55) * inch, vector(yc + 1, -0.125) * inch, vector(yc - 1, -0.125) * inch, vector(yc - 1.4, -0.55) * inch] });
+skSolve(tabSk);
+opExtrude(context, id + "tab", { "entities" : qSketchRegion(id + "tabSk"), "direction" : vector(1, 0, 0), "endBound" : BoundingType.BLIND, "endDepth" : 0.25 * inch });
+var ribSk = newSketchOnPlane(context, id + "ribSk", { "sketchPlane" : plane(vector(0, yc + 0.7, 0) * inch, vector(0, -1, 0), vector(1, 0, 0)) });
+skPolyline(ribSk, "rib", { "points" : [vector(tx - 12.99, -0.42) * inch, vector(tx - 13.32, -0.68) * inch, vector(tx - 13.32, -1.0) * inch, vector(tx - 12.99, -1.3) * inch, vector(tx - 12.99, -0.42) * inch] });
+skSolve(ribSk);
+opExtrude(context, id + "rib", { "entities" : qSketchRegion(id + "ribSk"), "direction" : vector(0, -1, 0), "endBound" : BoundingType.BLIND, "endDepth" : 1.4 * inch });
+opDeleteBodies(context, id + "skDel", { "entities" : qUnion([qCreatedBy(id + "tabSk", EntityType.BODY), qCreatedBy(id + "ribSk", EntityType.BODY)]) });
+opBoolean(context, id + "trayJoin", { "tools" : qUnion([qCreatedBy(id + "trayOuter", EntityType.BODY), qCreatedBy(id + "lipL", EntityType.BODY), qCreatedBy(id + "lipR", EntityType.BODY), qCreatedBy(id + "panel", EntityType.BODY), qCreatedBy(id + "tab", EntityType.BODY), qCreatedBy(id + "rib", EntityType.BODY)]), "operationType" : BooleanOperationType.UNION });
 const trayBody = qContainsPoint(qCreatedBy(id, EntityType.BODY), vector(tx - 7, yc, -1.9) * inch);
 try
 {
@@ -58,7 +79,50 @@ catch
 {
 roundAll(context, id + "rAll2", trayBody, 0.06);
 }
+
+// Studs on the front panel: the separately printed handle pushes onto these
+const studR = 0.1875;
+const studEnd = tx + 0.5 + 0.6;
+for (var side in [1, -1])
+cyl(context, id + ("stud" ~ (side > 0 ? "L" : "R")), vector(tx + 0.45, yc + side * 2.75, zc), vector(studEnd, yc + side * 2.75, zc), studR);
+opBoolean(context, id + "studJoin", { "tools" : qUnion([trayBody, qCreatedBy(id + "studL", EntityType.BODY), qCreatedBy(id + "studR", EntityType.BODY)]), "operationType" : BooleanOperationType.UNION });
+blend(context, id + "studTip", trayBody, [vector(studEnd, yc + 2.75 + studR, zc), vector(studEnd, yc - 2.75 + studR, zc)], [0.06, 0.03]);
+blend(context, id + "studBase", trayBody, [vector(tx + 0.5, yc + 2.75 + studR, zc), vector(tx + 0.5, yc - 2.75 + studR, zc)], [0.03]);
 nameIt(context, trayBody, "Paper Tray", color(0.85, 0.72, 0.52));
+
+// Handle: its own part. Bar on two posts, each post with a flared foot that sits on the panel and a socket for a stud
+const hx0 = tx + 0.5;
+for (var side in [1, -1])
+{
+const sfx = side > 0 ? "L" : "R";
+cyl(context, id + ("post" ~ sfx), vector(hx0, yc + side * 2.75, zc), vector(tx + 2, yc + side * 2.75, zc), 0.375);
+fCone(context, id + ("foot" ~ sfx), { "bottomCenter" : vector(hx0, yc + side * 2.75, zc) * inch, "topCenter" : vector(hx0 + 0.3, yc + side * 2.75, zc) * inch, "bottomRadius" : 0.6 * inch, "topRadius" : 0.375 * inch });
+}
+cyl(context, id + "bar", vector(tx + 2, yc - 3.5, zc), vector(tx + 2, yc + 3.5, zc), 0.4375);
+opBoolean(context, id + "handleJoin", { "tools" : qUnion([qCreatedBy(id + "postL", EntityType.BODY), qCreatedBy(id + "postR", EntityType.BODY), qCreatedBy(id + "footL", EntityType.BODY), qCreatedBy(id + "footR", EntityType.BODY), qCreatedBy(id + "bar", EntityType.BODY)]), "operationType" : BooleanOperationType.UNION });
+const handleBody = qContainsPoint(qCreatedBy(id, EntityType.BODY), vector(tx + 2, yc, zc) * inch);
+const bx = tx + 2 - sqrt(0.4375 * 0.4375 - 0.375 * 0.375);
+blend(context, id + "bBar", handleBody, [vector(bx, yc + 2.75, zc + 0.375), vector(bx, yc - 2.75, zc + 0.375)], [0.15, 0.08]);
+const hSharp = qSubtraction(qOwnedByBody(handleBody, EntityType.EDGE), qAdjacent(qCreatedBy(id + "bBar", EntityType.FACE), AdjacencyType.EDGE, EntityType.EDGE));
+try
+{
+opFillet(context, id + "hRound", { "entities" : hSharp, "radius" : 0.08 * inch });
+}
+catch
+{
+opFillet(context, id + "hRound2", { "entities" : hSharp, "radius" : 0.04 * inch });
+}
+// Sockets: 0.01 in looser than the studs, with a lead-in chamfer so the handle finds the studs easily
+var socks = [];
+for (var side in [1, -1])
+{
+const sfx = side > 0 ? "L" : "R";
+cyl(context, id + ("sock" ~ sfx), vector(hx0 - 0.01, yc + side * 2.75, zc), vector(hx0 + 0.65, yc + side * 2.75, zc), studR + 0.005);
+fCone(context, id + ("lead" ~ sfx), { "bottomCenter" : vector(hx0 - 0.01, yc + side * 2.75, zc) * inch, "topCenter" : vector(hx0 + 0.06, yc + side * 2.75, zc) * inch, "bottomRadius" : (studR + 0.075) * inch, "topRadius" : (studR + 0.005) * inch });
+socks = concatenateArrays([socks, [qCreatedBy(id + ("sock" ~ sfx), EntityType.BODY), qCreatedBy(id + ("lead" ~ sfx), EntityType.BODY)]]);
+}
+opBoolean(context, id + "sockCut", { "tools" : qUnion(socks), "targets" : handleBody, "operationType" : BooleanOperationType.SUBTRACTION });
+nameIt(context, handleBody, "Handle", color(0.78, 0.64, 0.45));
 
 for (var side in [1, -1])
 {

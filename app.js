@@ -1,4 +1,4 @@
-// Desk Extension — live, customizable 3D model.
+// Pull Out Tray — live, customizable 3D model.
 // Units are inches. Axes: +X points toward the person sitting at the desk (desk front edge at x = 0),
 // Y runs side to side, Z is up and the desk's underside is z = 0.
 import * as THREE from 'three';
@@ -460,7 +460,7 @@ function featureScript(p) {
   return `FeatureScript 3132;
 import(path : "onshape/std/common.fs", version : "3132.0");
 
-// Desk Extension, custom size. Made at https://luxry-xy.github.io/Desk-extension/
+// Pull Out Tray, custom size. Made at https://luxry-xy.github.io/pull-out-tray/
 ${p.G ? `// Gridfinity ${p.GC} x ${p.GR}: the tray is sized for the grid, but the baseplate itself is only in the STL files\n// (paper-tray.stl has it built in; gridfinity-baseplate.stl is a separate drop-in plate).\n` : ''}// Tray ${p.W} x ${p.D} in, ${p.H} in tall, pulls out ${p.T} in, handle ${p.HW ? p.HW + ' in' : 'none'}.
 // Placement: desk front edge at x = 0 (+x points toward you), desk centre line at y = 0,
 // desk underside at z = 0. Move the parts to your desk after inserting the feature.
@@ -630,9 +630,9 @@ nameIt(context, qContainsPoint(qCreatedBy(id, EntityType.BODY), vector(stopRear 
 }
 function readme(p) {
   const { f, railLen, stopRear } = layout(p);
-  return `Desk Extension - your custom size
-Made at https://luxry-xy.github.io/Desk-extension/
-Re-open this size: https://luxry-xy.github.io/Desk-extension/#${KEYS.map(k => `${k}=${p[k]}`).join('&')}
+  return `Pull Out Tray - your custom size
+Made at https://luxry-xy.github.io/pull-out-tray/
+Re-open this size: https://luxry-xy.github.io/pull-out-tray/#${KEYS.map(k => `${k}=${p[k]}`).join('&')}
 
 Tray: ${p.W} in wide x ${p.D} in deep x ${p.H} in tall
 Pull-out: ${p.T} in
@@ -666,7 +666,7 @@ $('dl').addEventListener('click', async () => {
                    ...Object.entries(extras).map(([n, g]) => [n + '.stl', stlBytes(g.clone().scale(1 / 25.4, 1 / 25.4, 1 / 25.4))])];
     files.push(['paper_tray_custom.fs', featureScript(current)], ['README.txt', readme(current)]);
     const url = URL.createObjectURL(makeZip(files));
-    const a = Object.assign(document.createElement('a'), { href: url, download: `desk-extension-${current.W}x${current.D}x${current.H}in.zip` });
+    const a = Object.assign(document.createElement('a'), { href: url, download: `pull-out-tray-${current.W}x${current.D}x${current.H}in.zip` });
     document.body.append(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 5000);
   } finally { b.disabled = false; b.textContent = 'Download my design (.zip)'; }
